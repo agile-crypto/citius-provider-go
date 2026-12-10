@@ -7,22 +7,20 @@ description: "Use before updating or reviewing citius-provider-go, the generated
 
 ## Scope
 
-Module: `github.com/agile-crypto/citius-provider-go`; Go directive: `1.26`.
+Module: `github.com/agile-crypto/citius-provider-go`; the Go directive is in `citius-provider-go/go.mod`.
 It distributes the provider wire package `caas.provider.v1` as Go package `provider`.
 Canonical source ownership is `citius-server/proto/server/provider/`.
 This is not the public `caas.crypto.v1.ProviderService` and not a provider implementation.
 
-Snapshot: `22269fc` (main; the only commit, tagged `v0.1.0`).
-Tracked content is 17 generated Go files plus `go.mod` and `go.sum`.
+Tracked content is generated Go under `gen/provider/` plus `go.mod` and `go.sum`.
 There is no handwritten Go, README, local proto generator, test suite, Makefile or `.github/` CI.
-Regenerating from `citius-server@99a6034` main reproduces `gen/provider` byte for byte.
-That is a manual check, not a gate; do not repair output by hand.
+Whether source and output agree is a manual regeneration check, not a gate; do not repair output by hand.
 
 ## Layout and dependencies
 
 | Path | Owns | May depend on |
 |---|---|---|
-| `go.mod`, `go.sum` | Module/runtime identity; pins citius-api-go v0.1.0, no replace | citius-api-go, protobuf, gRPC, gateway and validation descriptors |
+| `go.mod`, `go.sum` | Module/runtime identity; requires citius-api-go (version in go.mod), no replace | citius-api-go, protobuf, gRPC, gateway and validation descriptors |
 | `gen/provider/*.pb.go` | Identity, lifecycle, crypto, establishment, random, key encodings and streaming messages | Exact citius-api-go types/messages plus protobuf runtimes |
 | `gen/provider/*_grpc.pb.go` | Five service client/server interfaces and full-method constants | Same generated package and gRPC runtime |
 | `gen/provider/*.pb.gw.go` | Unbound HTTP gateway handlers | Same generated package, gateway and gRPC runtimes |
@@ -30,7 +28,9 @@ That is a manual check, not a gate; do not repair output by hand.
 
 All generated code is in one import path: `github.com/agile-crypto/citius-provider-go/gen/provider`.
 Do not use `gen/go/provider` or `gen/go/server/provider` as the published import path.
-Server generation first writes `citius-server/gen/go/server/provider`; publication copies it to `gen/provider`.
+Server generation writes the git-ignored `gen/go/server/provider` tree in the server checkout
+(`citius-server/proto/buf.gen.yaml`); publication copies it to `gen/provider`
+(`citius-server/.github/workflows/publish-citius-provider-go.yml`, step "Assemble citius-provider-go module tree").
 Shared AlgorithmDetails, scope params and ProviderOutput come from citius-api-go, not duplicated definitions.
 Bindings must not import core/server/provider implementations or SDK code.
 
@@ -51,7 +51,7 @@ No Boundary repository/KMS/factory/error-logging layer exists in this generated 
 7. Treat GenerateKeyResponse field numbers as persisted-data contracts: core stores the entire protobuf.
 8. Distinguish raw public-API key formats from provider-private/public material encodings.
 9. Verify actual optional capability support rather than assuming all generated RPCs are implemented.
-10. Check go.mod has no local replace; publication's `go mod tidy` pins the latest api-go release then.
+10. Check go.mod has no local replace; publication's `go mod tidy` resolves the api-go release available then.
 
 Provider requests carry opaque material plus explicit typed dispatch inputs.
 Core owns the key identity, policy and chosen template; providers execute and return output.
@@ -64,18 +64,19 @@ GenerateKeyResponse field 4 is an unreserved gap (old public_key_output); never 
 
 | Cwd / command | Meaning |
 |---|---|
-| citius-server/proto: `buf lint --path server/provider` | Exact provider publication lint gate; passed locally |
-| citius-server/proto: `buf build --path server/provider` | Confirmed read-only source compile check; passed |
-| citius-server/proto: `buf breaking --against '../.git#ref=main,subdir=proto' --path server/provider` | Review check for branches; passes on main, not a generated-snapshot comparison or CI gate |
+| citius-server/proto: `buf lint --path server/provider` | Exact provider publication lint gate |
+| citius-server/proto: `buf build --path server/provider` | Read-only source compile check |
+| citius-server/proto: `buf breaking --against '../.git#ref=main,subdir=proto' --path server/provider` | Review check for branches; not a generated-snapshot comparison or CI gate |
 | citius-server/proto: `buf generate --path server/provider` | Exact provider publication generation; writes output |
 | Assembled module: `go mod tidy` then `go build ./...` | Exact upstream publication gate; changes metadata in assembled destination |
-| Scratch copy of citius-server/proto: `buf generate --path server/provider`, then `diff -r ../gen/go/server/provider <provider-go>/gen/provider` | Drift check; empty diff at 22269fc vs server 99a6034, manual only |
-| citius-provider-go: `GOWORK=off GOFLAGS=-mod=readonly go build ./...` | Passed standalone at 22269fc (no replace); not CI |
-| citius-provider-go: `GOWORK=off GOFLAGS=-mod=readonly go vet ./...` | Passed locally; additional check, not CI |
+| Scratch copy of citius-server/proto: `buf generate --path server/provider`, then `diff -r ../gen/go/server/provider <provider-go>/gen/provider` | Drift check; manual only |
+| citius-provider-go: `GOWORK=off GOFLAGS=-mod=readonly go build ./...` | Standalone build (no replace); not CI |
+| citius-provider-go: `GOWORK=off GOFLAGS=-mod=readonly go vet ./...` | Additional check, not CI |
 
 There is no local make ci, unit/contract test suite, depguard or forbidigo configuration.
 Downstream provider tests live in citius-server; they are not this repo's CI.
-Consumers (core, server) resolve citius-api-go v0.3.0, not the v0.1.0 floor built here.
+Consumers build it against the api-go version their own go.mod requires, which can be
+newer than the floor in this go.mod: compare `citius-core/go.mod` and `citius-server/go.mod`.
 Routine publication recreates go.mod, so any local replace would be dropped.
 Do not run source generation/tidy/publishing in real checkouts as read-only checks.
 
